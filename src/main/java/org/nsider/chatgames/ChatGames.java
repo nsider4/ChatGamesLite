@@ -16,6 +16,7 @@ import org.nsider.chatgames.listeners.ChatListener;
 import org.nsider.chatgames.listeners.LoginListener;
 import org.nsider.chatgames.model.player.ChatGamesPlayerManager;
 import org.nsider.chatgames.model.player.PlayerRepository;
+import org.nsider.chatgames.reward.RewardManager;
 import org.nsider.chatgames.tasks.MainTask;
 import org.nsider.chatgames.utils.management.ChatGamesScheduler;
 import org.nsider.chatgames.utils.messages.MessageUtils;
@@ -35,6 +36,7 @@ public class ChatGames extends JavaPlugin {
     @Getter private ChatGamesScheduler scheduler;
     private SqliteConnection database;
     @Getter private GameConfigManager gameConfigManager;
+    @Getter private RewardManager rewardManager;
     @Getter private GameUtils gameUtils;
     @Getter private GameManager gameManager;
     @Getter private MainTask mainTask;
@@ -71,6 +73,7 @@ public class ChatGames extends JavaPlugin {
         scheduler.asyncTimer(ChatGamesPlayerManager::saveAll, AUTOSAVE_TICKS, AUTOSAVE_TICKS);
 
         gameConfigManager = new GameConfigManager();
+        rewardManager = new RewardManager(this);
         gameUtils = new GameUtils(this);
         gameManager = new GameManager(this);
         mainTask = new MainTask(this);

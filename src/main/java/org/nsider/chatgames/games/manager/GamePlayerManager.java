@@ -12,6 +12,10 @@ import org.nsider.chatgames.config.settings.ConfigValue;
  */
 public class GamePlayerManager {
 
+    public int getOnlinePlayers() {
+        return Bukkit.getOnlinePlayers().size();
+    }
+
     /**
      * @return true if at least {@code minimum} players could play: vanished players don't count,
      *         nor (when use-permission-toplay is on) those without {@code chatgames.play}

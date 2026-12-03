@@ -23,6 +23,7 @@ no_games_enabled: '&8[%prefix%&8] &cNo games are enabled at the moment.'
 game_stopped: '&8[%prefix%&8] &fThe current game has been stopped with no winner.'
 no_game_running: '&8[%prefix%&8] &cNo chat game is running right now.'
 unknown_game: '&8[%prefix%&8] &cThere is no game called &f%game%&c.'
+inventory_full: '&8[%prefix%&8] &cYour inventory is full! &fReward dropped at your location'
 
 #You can use <center> if you wish to do so in the top messages.
 top:
