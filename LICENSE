@@ -1,0 +1,59 @@
+ChatGames Lite License
+
+Copyright (c) 2024-2026 nsider4. All rights reserved.
+
+This license covers the source code, compiled builds and documentation of ChatGames Lite (the
+"Software"). By copying, building or using the Software you agree to these terms.
+
+1. Permitted use
+
+   You may:
+   a. view and copy the source code;
+   b. build the Software yourself and modify it;
+   c. run the original or your modified Software on Minecraft servers that you own or operate.
+
+2. No redistribution
+
+   You may not share, publish, sell, sublicense, rent or otherwise distribute the Software, in source
+   or compiled form, original or modified, in whole or in part, to anyone else. This includes
+   uploading it to plugin sites, file hosts, public or private repositories, and giving copies to
+   other server owners.
+
+   The only exceptions are:
+   a. distribution that nsider4 has approved in writing beforehand; or
+   b. distribution under a separate paid agreement with nsider4.
+
+   Forking the repository on GitHub to send a pull request to the original repository is allowed.
+
+3. Contributions
+
+   If you send changes back to nsider4 (for example as a pull request), you grant nsider4 a
+   perpetual, irrevocable, worldwide, royalty-free right to use, modify, distribute and sublicense
+   those changes as part of the Software, under any terms.
+
+4. Purchased copies
+
+   Downloading ChatGames Lite from an official page lets you use the official build
+   under section 1. It does not grant any redistribution right.
+
+5. Third-party components
+
+   The Software includes third-party libraries (such as XSeries and FoliaLib). Those
+   libraries stay under their own licenses, and nothing in this license limits the rights those
+   licenses give you for them.
+
+6. Termination
+
+   If you break these terms, your rights under this license end at once, and you must stop using
+   and delete every copy of the Software you hold.
+
+7. No warranty
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+   NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+   WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH
+   THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+To ask for permission to share the Software, contact nsider4 through GitHub
+(https://github.com/nsider4) or the Spigot resource page.
