@@ -1,0 +1,12 @@
+name: ChatGames
+main: org.nsider.chatgames.ChatGames
+version: ${project.version}
+api-version: '1.13'
+folia-supported: true
+author: nsider
+description: Chat minigames for your server
+softdepend: [PlaceholderAPI]
+commands:
+  chatgames:
+    description: ChatGames main command
+    aliases: [chatgame]
