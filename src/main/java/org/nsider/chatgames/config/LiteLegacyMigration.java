@@ -186,10 +186,12 @@ public final class LiteLegacyMigration {
         } catch (IOException e) {
             Exception cause = e.getCause() instanceof Exception ? (Exception) e.getCause() : e;
             ConfigLoadError error = ConfigLoadError.of(name, cause);
-            result.problems.add(name + " could not be read" + (error.hasPosition()
-                    ? " (line " + error.getLine() + ", column " + error.getColumn() + ")" : "")
-                    + ", so nothing in it was carried over (2.0.0's defaults are used instead). The original is in "
-                    + new File(result.backup, name).getPath());
+            String where = name + " could not be read" + (error.hasPosition()
+                    ? " (line " + error.getLine() + ", column " + error.getColumn() + ")" : "");
+            String original = new File(result.backup, name).getPath();
+            result.problems.add(name.equals("pointsdata.yml")
+                    ? where + ", so no points were moved. They are kept in " + original + "; fix that copy to recover them."
+                    : where + ", so nothing in it was carried over (2.0.0's defaults are used instead). The original is in " + original);
             return null;
         }
     }
@@ -225,7 +227,7 @@ public final class LiteLegacyMigration {
 
     /**
      * Rewards are lists the owner builds, so a changed file is kept whole, with each game's rewards
-     * moved under winner spot 1; games 1.2.1's file has no section for get the 2.0.0 defaults.
+     * moved under winner spot 1 (always: 1.2.1 had no spots); games 1.2.1's file has no section for get the 2.0.0 defaults.
      */
     private static void migrateRewards(File folder, File backup, Function<String, InputStream> resources, Result result)
             throws IOException {
@@ -250,7 +252,8 @@ public final class LiteLegacyMigration {
             ConfigurationSection section = (ConfigurationSection) value;
             for (String key : section.getKeys(false)) {
                 Object child = section.get(key);
-                if (key.equals("rewards") && child instanceof ConfigurationSection && !bySpot((ConfigurationSection) child)) {
+                // 1.2.1 had no winner spots, even for rewards it named 1:, 2:...; they all become spot 1's
+                if (key.equals("rewards") && child instanceof ConfigurationSection) {
                     merged.set(game + ".rewards.1", child);
                 } else {
                     merged.set(game + "." + key, child);
@@ -261,15 +264,6 @@ public final class LiteLegacyMigration {
             if (!merged.contains(game)) merged.set(game, defaults.get(game));
         }
         writeAtomically(file, (header(shipped) + merged.saveToString()).getBytes(StandardCharsets.UTF_8));
-    }
-
-    /** Whether a rewards section is already split by winner spot (1:, 2:...). */
-    private static boolean bySpot(ConfigurationSection rewards) {
-        if (rewards.getKeys(false).isEmpty()) return false;
-        for (String key : rewards.getKeys(false)) {
-            if (!key.matches("\\d+")) return false;
-        }
-        return true;
     }
 
     /** The comment block at the top of a shipped file, which Bukkit's save would drop. */

@@ -5,6 +5,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.nsider.chatgames.reward.RewardSelector;
 
 import java.io.File;
 import java.io.IOException;
@@ -15,7 +16,9 @@ import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -177,6 +180,42 @@ class LiteLegacyMigrationTest {
         assertEquals(50, rewards.getInt("unscramble.rewards.1.reward_2.chance"));
         assertEquals(old.getStringList("trivia.rewards.reward_1.data"), rewards.getStringList("trivia.rewards.1.reward_1.data"));
         assertFalse(rewards.contains("unscramble.rewards.reward_1"));
+    }
+
+    @Test
+    void numberedRewardsAreStillOneWinnersRewards() throws IOException {
+        // 1.2.1 read <game>.rewards.<name> with no spot level; its header invited names like 1:, 2:
+        String text = new String(resource("migration/1.2.1-changed/rewards.yml"), StandardCharsets.UTF_8);
+        int start = text.indexOf("unscramble:");
+        int end = text.indexOf("unreverse:");
+        String numbered = "unscramble:\n    rewards:\n        1:\n          data:\n            - '[consolecmd] give %player% emerald 1'\n"
+                + "            - '[playermsg] &aFirst reward'\n        2:\n          chance: 50\n          data:\n"
+                + "            - '[consolecmd] give %player% gold_ingot 2'\n\n";
+        Files.write(new File(folder, "rewards.yml").toPath(),
+                (text.substring(0, start) + numbered + text.substring(end)).getBytes(StandardCharsets.UTF_8));
+        YamlConfiguration old = parse(Files.readAllBytes(new File(folder, "rewards.yml").toPath()));
+
+        migrate();
+
+        YamlConfiguration rewards = yaml("rewards.yml");
+        assertEquals(old.getStringList("unscramble.rewards.1.data"), rewards.getStringList("unscramble.rewards.1.1.data"));
+        assertEquals(old.getStringList("unscramble.rewards.2.data"), rewards.getStringList("unscramble.rewards.1.2.data"));
+        assertEquals(50, rewards.getInt("unscramble.rewards.1.2.chance"));
+        List<String> given = RewardSelector.select(rewards.getConfigurationSection("unscramble.rewards.1"), null, 1, p -> true,
+                new Random(1), line -> { throw new AssertionError(line); });
+        assertTrue(given.containsAll(old.getStringList("unscramble.rewards.1.data")), given.toString());
+    }
+
+    @Test
+    void anUnreadablePointsFileSaysWhereThePointsAre() throws IOException {
+        Files.write(new File(folder, "pointsdata.yml").toPath(), "Points:\n\tSteve:\n    amount: 5\n".getBytes(StandardCharsets.UTF_8));
+        LiteLegacyMigration.Result result = migrate();
+
+        assertEquals(1, result.problems.size(), result.problems.toString());
+        String problem = result.problems.get(0);
+        assertTrue(problem.contains("no points were moved"), problem);
+        assertTrue(problem.contains(new File(result.backup, "pointsdata.yml").getPath()), problem);
+        assertEquals(0, result.playersMoved);
     }
 
     @Test

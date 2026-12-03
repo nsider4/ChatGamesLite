@@ -13,11 +13,14 @@ import java.sql.SQLException;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -188,21 +191,40 @@ public final class ChatGamesPlayerManager {
     }
 
     /**
-     * Writes the players the 1.2.1 upgrade staged in migrated-points.yml, then removes the file.
-     * Queued before any player loads, so no cached copy can overwrite them. If it fails the file
-     * stays and the next start tries again (points are set, not added, so that can't double them).
+     * Writes the players the 1.2.1 upgrade staged in migrated-points.yml, on the player-data thread,
+     * and waits for it: it runs once at startup, before any player loads, so no cached copy can
+     * overwrite them.
+     *
+     * @return false if a row couldn't be written; the players not yet written stay in the file, and
+     *         the caller must not start the games (points won meanwhile would be overwritten later)
      */
-    public static void applyMigratedPoints(@Nonnull File file) {
+    public static boolean applyMigratedPoints(@Nonnull File file) {
+        CompletableFuture<Boolean> done = new CompletableFuture<>();
         execute(() -> {
-            if (!file.isFile()) return;
+            if (!file.isFile()) {
+                done.complete(true);
+                return;
+            }
             try {
                 int written = MigratedPoints.apply(file, repository);
                 logger.info("Moved the ChatGames 1.2.1 points of " + written + " players into the database.");
-            } catch (IOException | SQLException e) {
-                logger.log(Level.SEVERE, "Could not move the 1.2.1 points in " + file.getName()
-                        + " into the database; they stay in that file and are tried again on the next start.", e);
+                done.complete(true);
+            } catch (IOException | SQLException | RuntimeException e) {
+                logger.log(Level.SEVERE, "Could not move the 1.2.1 points in " + file.getPath() + " into the database."
+                        + " The players not yet moved stay in that file; the original pointsdata.yml is in "
+                        + new File(file.getParentFile(), "backups").getPath() + ".", e);
+                done.complete(false);
             }
         });
+        try {
+            return done.get(2, TimeUnit.MINUTES);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (ExecutionException | TimeoutException e) {
+            logger.log(Level.SEVERE, "Timed out moving the 1.2.1 points in " + file.getPath() + " into the database.", e);
+            return false;
+        }
     }
 
     /**
@@ -217,11 +239,17 @@ public final class ChatGamesPlayerManager {
             if (waiting == null || waiting.isEmpty()) return;
             Integer points = waiting.applyOnJoin(name, uuid);
             if (points == null) return;
-            modify(uuid, data -> {
+            try {
+                // Their join load ran just before this; if they already left, add to the stored row
+                ChatGamesPlayer data = cache.get(uuid);
+                if (data == null) data = repository.load(uuid);
                 data.addPoints(points);
-                save(data);
-            });
-            logger.info("Gave " + name + " their " + points + " points from ChatGames 1.2.1.");
+                repository.save(data.snapshot());
+                logger.info("Gave " + name + " their " + points + " points from ChatGames 1.2.1.");
+            } catch (SQLException e) {
+                logger.log(Level.SEVERE, "Could not give " + name + " (" + uuid + ") their " + points
+                        + " points from ChatGames 1.2.1; they are no longer pending, so add them by hand.", e);
+            }
         });
     }
 
