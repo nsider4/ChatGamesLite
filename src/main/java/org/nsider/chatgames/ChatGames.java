@@ -1,6 +1,7 @@
 package org.nsider.chatgames;
 
 import lombok.Getter;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.java.JavaPluginLoader;
@@ -8,6 +9,7 @@ import org.bukkit.plugin.PluginDescriptionFile;
 
 import org.nsider.chatgames.commands.ChatGamesCommand;
 import org.nsider.chatgames.config.ConfigManager;
+import org.nsider.chatgames.config.LiteLegacyMigration;
 import org.nsider.chatgames.config.settings.ConfigPaths;
 import org.nsider.chatgames.config.settings.ConfigValue;
 import org.nsider.chatgames.database.SqliteConnection;
@@ -17,6 +19,7 @@ import org.nsider.chatgames.games.utils.GameUtils;
 import org.nsider.chatgames.listeners.ChatListener;
 import org.nsider.chatgames.listeners.LoginListener;
 import org.nsider.chatgames.model.player.ChatGamesPlayerManager;
+import org.nsider.chatgames.model.player.PendingPoints;
 import org.nsider.chatgames.model.player.PlayerRepository;
 import org.nsider.chatgames.other.UpdateChecker;
 import org.nsider.chatgames.placeholders.ChatGamesExpansion;
@@ -27,8 +30,12 @@ import org.nsider.chatgames.utils.management.ChatGamesScheduler;
 import org.nsider.chatgames.utils.messages.MessageUtils;
 
 import java.io.File;
+import java.io.IOException;
 import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Random;
+import java.util.UUID;
 import java.util.logging.Level;
 
 public class ChatGames extends JavaPlugin {
@@ -51,6 +58,8 @@ public class ChatGames extends JavaPlugin {
     @Getter private LeaderboardCache leaderboardCache;
     @Getter private UpdateChecker updateChecker;
     private ChatGamesExpansion expansion;
+    // Loaded on the player-data thread, read there on join
+    private volatile PendingPoints pendingPoints;
     // Set by the update check (async), read on join
     private volatile String latestVersion;
 
@@ -70,7 +79,10 @@ public class ChatGames extends JavaPlugin {
             setEnabled(false);
             return;
         }
-        runMigrations();
+        if (!runMigrations()) {
+            setEnabled(false);
+            return;
+        }
         placeHolderAPIEnabled = getServer().getPluginManager().getPlugin("PlaceholderAPI") != null;
 
         MessageUtils.initialize(this);
@@ -83,6 +95,12 @@ public class ChatGames extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        // Before anyone's data loads, so a cached copy can't overwrite the moved points
+        ChatGamesPlayerManager.applyMigratedPoints(new File(getDataFolder(), LiteLegacyMigration.MIGRATED_POINTS));
+        File pendingFile = new File(getDataFolder(), LiteLegacyMigration.PENDING_POINTS);
+        ChatGamesPlayerManager.runAfterSaves(() -> {
+            if (pendingFile.isFile()) pendingPoints = PendingPoints.load(pendingFile);
+        });
         ChatGamesPlayerManager.loadOnlinePlayers();
         scheduler.asyncTimer(ChatGamesPlayerManager::saveAll, AUTOSAVE_TICKS, AUTOSAVE_TICKS);
 
@@ -121,8 +139,38 @@ public class ChatGames extends JavaPlugin {
         if (database != null) database.close();
     }
 
-    /** Runs before the config loads, so a migration can fix the files first. Nothing to migrate yet. */
-    private void runMigrations() {
+    /**
+     * Upgrades a 1.2.1 folder before the config loads. Points of players this server knows move to
+     * the database once it opens (migrated-points.yml); the rest wait in pending-points.yml.
+     *
+     * @return false if the upgrade couldn't finish; the plugin then stays off, and the next start resumes it
+     */
+    private boolean runMigrations() {
+        File folder = getDataFolder();
+        if (!LiteLegacyMigration.isNeeded(folder)) return true;
+        getLogger().info("Found a ChatGames 1.2.1 folder; upgrading it to 2.0.0.");
+        Map<UUID, String> names = new HashMap<>();
+        for (OfflinePlayer player : getServer().getOfflinePlayers()) names.put(player.getUniqueId(), player.getName());
+        try {
+            LiteLegacyMigration.Result result = LiteLegacyMigration.run(folder, this::getResource, LiteLegacyMigration.knownPlayers(names));
+            for (String problem : result.problems) getLogger().warning("1.2.1 upgrade: " + problem);
+            StringBuilder carried = new StringBuilder();
+            for (Map.Entry<String, Integer> file : result.carried.entrySet()) {
+                carried.append(carried.length() == 0 ? "" : ", ").append(file.getKey()).append(' ').append(file.getValue());
+            }
+            getLogger().info("Upgraded from 1.2.1. Changed values carried: " + carried + ". Players moved: " + result.playersMoved
+                    + ", pending until they join: " + result.playersPending + ". Old files: " + result.backup.getPath());
+            return true;
+        } catch (IOException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "Could not finish upgrading the 1.2.1 files; ChatGames stays off. Nothing was lost:"
+                    + " the old files are in " + new File(folder, "backups").getPath() + " and the next start continues the upgrade.", e);
+            return false;
+        }
+    }
+
+    /** @return the 1.2.1 points waiting for players to join, or null if there are none (read on the player-data thread) */
+    public PendingPoints getPendingPoints() {
+        return pendingPoints;
     }
 
     /**

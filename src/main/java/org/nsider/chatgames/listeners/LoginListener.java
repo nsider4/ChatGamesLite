@@ -16,7 +16,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Loads a player's data when they join (and tells admins about updates); saves and drops it when they leave.
+ * Loads a player's data when they join (with any 1.2.1 points waiting for their name, and tells admins about
+ * updates); saves and drops it when they leave.
  */
 public class LoginListener implements Listener {
 
@@ -34,6 +35,8 @@ public class LoginListener implements Listener {
 
         // Loads (or creates) the player's data off the main thread
         ChatGamesPlayerManager.load(p);
+        // Points from 1.2.1 kept under this name until its player joined
+        ChatGamesPlayerManager.givePendingPoints(plugin::getPendingPoints, p.getName(), p.getUniqueId());
 
         // chatgames.reload defaults to op, and lets servers show the notice to staff without op too
         String version = plugin.getLatestVersion();

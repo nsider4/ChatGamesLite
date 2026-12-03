@@ -7,6 +7,8 @@ import org.nsider.chatgames.placeholders.LeaderboardSnapshot;
 import org.nsider.chatgames.utils.annotations.Nonnull;
 import org.nsider.chatgames.utils.annotations.Nullable;
 
+import java.io.File;
+import java.io.IOException;
 import java.sql.SQLException;
 import java.util.Map;
 import java.util.Set;
@@ -18,6 +20,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -182,6 +185,44 @@ public final class ChatGamesPlayerManager {
         } catch (RejectedExecutionException e) {
             // Shutting down: the final save has already been queued
         }
+    }
+
+    /**
+     * Writes the players the 1.2.1 upgrade staged in migrated-points.yml, then removes the file.
+     * Queued before any player loads, so no cached copy can overwrite them. If it fails the file
+     * stays and the next start tries again (points are set, not added, so that can't double them).
+     */
+    public static void applyMigratedPoints(@Nonnull File file) {
+        execute(() -> {
+            if (!file.isFile()) return;
+            try {
+                int written = MigratedPoints.apply(file, repository);
+                logger.info("Moved the ChatGames 1.2.1 points of " + written + " players into the database.");
+            } catch (IOException | SQLException e) {
+                logger.log(Level.SEVERE, "Could not move the 1.2.1 points in " + file.getName()
+                        + " into the database; they stay in that file and are tried again on the next start.", e);
+            }
+        });
+    }
+
+    /**
+     * Gives a player who just joined the 1.2.1 points waiting for their name, if any. Runs after
+     * their join load, on the player-data thread.
+     *
+     * @param pending read on that thread, since it may still be loading when they join
+     */
+    public static void givePendingPoints(@Nonnull Supplier<PendingPoints> pending, @Nonnull String name, @Nonnull UUID uuid) {
+        execute(() -> {
+            PendingPoints waiting = pending.get();
+            if (waiting == null || waiting.isEmpty()) return;
+            Integer points = waiting.applyOnJoin(name, uuid);
+            if (points == null) return;
+            modify(uuid, data -> {
+                data.addPoints(points);
+                save(data);
+            });
+            logger.info("Gave " + name + " their " + points + " points from ChatGames 1.2.1.");
+        });
     }
 
     /**
