@@ -1,12 +1,19 @@
 package org.nsider.chatgames.utils.messages;
 
 import me.clip.placeholderapi.PlaceholderAPI;
+import net.md_5.bungee.api.chat.BaseComponent;
+import net.md_5.bungee.api.chat.ClickEvent;
+import net.md_5.bungee.api.chat.ComponentBuilder;
+import net.md_5.bungee.api.chat.HoverEvent;
+import net.md_5.bungee.api.chat.TextComponent;
+import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.nsider.chatgames.ChatGames;
+import org.nsider.chatgames.games.round.Round;
+
 import org.nsider.chatgames.utils.annotations.Nonnull;
 import org.nsider.chatgames.utils.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -15,7 +22,7 @@ import java.util.Map;
 
 /**
  * A message from messages.yml, ready to send: placeholders, PlaceholderAPI,
- * colours and {@code <center>} are handled in one place.
+ * colours, {@code <center>} and interactive text are handled in one place.
  *
  * <pre>
  *   Msg.of(lines).with("%winner_1%", name).with("%time_1%", "2.31").send(player);
@@ -26,8 +33,11 @@ import java.util.Map;
  */
 public final class Msg {
 
+    private static final String CENTER = "<center>";
+
     private final List<String> lines;
     private final Map<String, String> replacements = new LinkedHashMap<>();
+    @Nullable private Round.ComponentSpec component;
 
     private Msg(List<String> lines) {
         this.lines = lines;
@@ -55,6 +65,13 @@ public final class Msg {
         return this;
     }
 
+    /** Replaces the spec's placeholder with clickable/hoverable text. */
+    @Nonnull
+    public Msg component(@Nullable Round.ComponentSpec spec) {
+        this.component = spec;
+        return this;
+    }
+
     public boolean isEmpty() {
         return lines.isEmpty();
     }
@@ -74,8 +91,12 @@ public final class Msg {
     public void send(@Nonnull CommandSender viewer) {
         for (String line : lines) {
             String text = prepare(line);
-            // Applies PlaceholderAPI, colours and <center> itself
-            MessageUtils.sendMessage(viewer, text);
+            if (component != null && viewer instanceof Player && text.contains(component.getPlaceholder())) {
+                sendWithComponent((Player) viewer, papi(text, viewer));
+            } else {
+                // Applies PlaceholderAPI, colours and <center> itself
+                MessageUtils.sendMessage(viewer, text);
+            }
         }
     }
 
@@ -92,5 +113,34 @@ public final class Msg {
             return PlaceholderAPI.setPlaceholders((Player) viewer, text);
         }
         return text;
+    }
+
+    private void sendWithComponent(Player player, String text) {
+        boolean centered = text.contains(CENTER);
+        text = text.replace(CENTER, "");
+        int split = text.indexOf(component.getPlaceholder());
+        String before = MessageUtils.color(text.substring(0, split));
+        String after = MessageUtils.color(text.substring(split + component.getPlaceholder().length()));
+
+        TextComponent interactive = new TextComponent(TextComponent.fromLegacyText(MessageUtils.color(papi(prepare(component.getText()), player))));
+        String hover = papi(prepare(component.getHoverText()), player);
+        if (!hover.isEmpty()) {
+            interactive.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                    new ComponentBuilder(MessageUtils.color(hover)).create()));
+        }
+        if (component.getClickCommand() != null) {
+            interactive.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, component.getClickCommand()));
+        }
+
+        String padding = "";
+        if (centered) {
+            String visible = before + ChatColor.stripColor(MessageUtils.color(component.getText())) + after;
+            padding = CenteredMessageUtils.padding(visible);
+        }
+        List<BaseComponent> parts = new ArrayList<>();
+        Collections.addAll(parts, TextComponent.fromLegacyText(padding + before));
+        parts.add(interactive);
+        if (!after.isEmpty()) Collections.addAll(parts, TextComponent.fromLegacyText(after));
+        player.spigot().sendMessage(parts.toArray(new BaseComponent[0]));
     }
 }
