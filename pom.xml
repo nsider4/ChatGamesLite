@@ -198,5 +198,12 @@
             <version>3.45.1.0</version>
             <scope>test</scope>
         </dependency>
+        <!-- sqlite-jdbc logs through slf4j; without a binding every test run prints a warning -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-nop</artifactId>
+            <version>1.7.36</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

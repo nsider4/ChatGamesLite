@@ -9,6 +9,8 @@ import org.nsider.chatgames.config.settings.ConfigPaths;
 import org.nsider.chatgames.config.settings.ConfigValue;
 import org.nsider.chatgames.games.Game;
 import org.nsider.chatgames.games.builder.GameBuilder;
+import org.nsider.chatgames.model.player.ChatGamesPlayer;
+import org.nsider.chatgames.model.player.ChatGamesPlayerManager;
 import org.nsider.chatgames.utils.annotations.Nonnull;
 import org.nsider.chatgames.utils.annotations.Nullable;
 import org.nsider.chatgames.utils.management.ChatGamesScheduler;
@@ -141,19 +143,21 @@ public class GameManager {
         if (ConfigValue.getBoolean(ConfigPaths.REQUIRE_PERMISSION_TO_PLAY) && !player.hasPermission(PermissionKey.PLAY.getPermission())) {
             return false;
         }
-        // TODO(Task 5): also require the player's stored toggle (ChatGamesPlayerManager); until then everyone is toggled on
-        return true;
+        // Data still loading (a moment after joining): the default is on
+        ChatGamesPlayer data = ChatGamesPlayerManager.get(player.getUniqueId());
+        return data == null || data.isToggled();
     }
 
     /** @return true if the player hears game sounds */
     public boolean soundEnabled(Player player) {
-        // TODO(Task 5): read the player's stored sound setting (ChatGamesPlayerManager); until then sounds are on
-        return true;
+        ChatGamesPlayer data = ChatGamesPlayerManager.get(player.getUniqueId());
+        return data == null || data.isSoundEnabled();
     }
 
     /** Gives a winner points. Called from the chat thread. */
     public void awardPoints(Player player, int points) {
-        // TODO(Task 5): add the points through ChatGamesPlayerManager; until then a win scores nothing
+        // Applied in memory for online players; the save happens on the player-data thread
+        ChatGamesPlayerManager.modify(player.getUniqueId(), data -> data.addPoints(points));
     }
 
     public boolean worldEnabled(Player player) {
