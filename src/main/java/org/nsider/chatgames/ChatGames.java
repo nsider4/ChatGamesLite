@@ -70,6 +70,7 @@ public class ChatGames extends JavaPlugin {
             setEnabled(false);
             return;
         }
+        runMigrations();
         placeHolderAPIEnabled = getServer().getPluginManager().getPlugin("PlaceholderAPI") != null;
 
         MessageUtils.initialize(this);
@@ -118,6 +119,10 @@ public class ChatGames extends JavaPlugin {
         // Waits until every player is saved; closing the file first would lose the last wins
         ChatGamesPlayerManager.shutdown();
         if (database != null) database.close();
+    }
+
+    /** Runs before the config loads, so a migration can fix the files first. Nothing to migrate yet. */
+    private void runMigrations() {
     }
 
     /**
