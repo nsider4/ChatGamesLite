@@ -18,6 +18,9 @@ import org.nsider.chatgames.listeners.ChatListener;
 import org.nsider.chatgames.listeners.LoginListener;
 import org.nsider.chatgames.model.player.ChatGamesPlayerManager;
 import org.nsider.chatgames.model.player.PlayerRepository;
+import org.nsider.chatgames.other.UpdateChecker;
+import org.nsider.chatgames.placeholders.ChatGamesExpansion;
+import org.nsider.chatgames.placeholders.LeaderboardCache;
 import org.nsider.chatgames.reward.RewardManager;
 import org.nsider.chatgames.tasks.MainTask;
 import org.nsider.chatgames.utils.management.ChatGamesScheduler;
@@ -32,16 +35,24 @@ public class ChatGames extends JavaPlugin {
 
     private static final long AUTOSAVE_TICKS = 5 * 60 * 20L;
     private static final String DEFAULT_TABLE = "chatgames";
+    private static final int SPIGOT_RESOURCE_ID = 105831;
+    private static final long UPDATE_CHECK_TICKS = 12 * 60 * 60 * 20L;
 
     private boolean placeHolderAPIEnabled = false;
     @Getter private final Random random = new Random();
     @Getter private ChatGamesScheduler scheduler;
     private SqliteConnection database;
+    private PlayerRepository repository;
     @Getter private GameConfigManager gameConfigManager;
     @Getter private RewardManager rewardManager;
     @Getter private GameUtils gameUtils;
     @Getter private GameManager gameManager;
     @Getter private MainTask mainTask;
+    @Getter private LeaderboardCache leaderboardCache;
+    @Getter private UpdateChecker updateChecker;
+    private ChatGamesExpansion expansion;
+    // Set by the update check (async), read on join
+    private volatile String latestVersion;
 
     public ChatGames() {
         super();
@@ -79,7 +90,8 @@ public class ChatGames extends JavaPlugin {
         gameUtils = new GameUtils(this);
         gameManager = new GameManager(this);
         mainTask = new MainTask(this);
-        getServer().getPluginManager().registerEvents(new LoginListener(), this);
+        leaderboardCache = new LeaderboardCache(this, repository);
+        getServer().getPluginManager().registerEvents(new LoginListener(this), this);
         getServer().getPluginManager().registerEvents(new ChatListener(this), this);
         PluginCommand command = getCommand("chatgames");
         if (command != null) {
@@ -88,11 +100,19 @@ public class ChatGames extends JavaPlugin {
             getLogger().severe("The chatgames command is missing from plugin.yml; it can't be used.");
         }
         mainTask.enable();
+        if (placeHolderAPIEnabled) {
+            expansion = new ChatGamesExpansion(this);
+            expansion.register();
+            leaderboardCache.start();
+        }
+        checkForUpdate();
     }
 
     @Override
     public void onDisable() {
         if (mainTask != null) mainTask.cancel();
+        if (leaderboardCache != null) leaderboardCache.stop();
+        if (expansion != null) expansion.unregister();
         if (gameManager != null) gameManager.endGame();
         if (scheduler != null) scheduler.cancelAll();
         // Waits until every player is saved; closing the file first would lose the last wins
@@ -121,7 +141,7 @@ public class ChatGames extends JavaPlugin {
         if (!fileName.endsWith(".db")) fileName += ".db";
         try {
             database = new SqliteConnection(new File(getDataFolder(), fileName));
-            PlayerRepository repository = new PlayerRepository(database, table);
+            repository = new PlayerRepository(database, table);
             repository.createTables();
             ChatGamesPlayerManager.initialize(getLogger(), repository);
             getLogger().info("Connected to the SQLite database.");
@@ -130,6 +150,28 @@ public class ChatGames extends JavaPlugin {
             getLogger().log(Level.SEVERE, "Could not open the SQLite database.", e);
             return false;
         }
+    }
+
+    /** @return the newer version SpigotMC lists, or null if this one is current or nothing was found yet */
+    public String getLatestVersion() {
+        return latestVersion;
+    }
+
+    /** Asks SpigotMC for the latest version now and every 12 hours, off the main thread. */
+    private void checkForUpdate() {
+        if (!ConfigValue.getBoolean(ConfigPaths.CHECK_UPDATE)) return;
+
+        updateChecker = new UpdateChecker(this, SPIGOT_RESOURCE_ID);
+        scheduler.asyncTimer(() -> {
+            String version = updateChecker.fetchVersion();
+            if (version == null || !UpdateChecker.isNewer(version, getDescription().getVersion())) return;
+            // Logged once per new version, not on every check
+            if (!version.equals(latestVersion)) {
+                getLogger().info("ChatGames Lite " + version + " is available on Spigot (this server runs "
+                        + getDescription().getVersion() + "): " + updateChecker.getResourceUrl());
+            }
+            latestVersion = version;
+        }, 1L, UPDATE_CHECK_TICKS);
     }
 
     public boolean isPlaceHolderAPIEnabled() {
