@@ -1,10 +1,12 @@
 package org.nsider.chatgames;
 
 import lombok.Getter;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.java.JavaPluginLoader;
 import org.bukkit.plugin.PluginDescriptionFile;
 
+import org.nsider.chatgames.commands.ChatGamesCommand;
 import org.nsider.chatgames.config.ConfigManager;
 import org.nsider.chatgames.config.settings.ConfigPaths;
 import org.nsider.chatgames.config.settings.ConfigValue;
@@ -79,6 +81,12 @@ public class ChatGames extends JavaPlugin {
         mainTask = new MainTask(this);
         getServer().getPluginManager().registerEvents(new LoginListener(), this);
         getServer().getPluginManager().registerEvents(new ChatListener(this), this);
+        PluginCommand command = getCommand("chatgames");
+        if (command != null) {
+            new ChatGamesCommand(this).bind(command);
+        } else {
+            getLogger().severe("The chatgames command is missing from plugin.yml; it can't be used.");
+        }
         mainTask.enable();
     }
 

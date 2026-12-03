@@ -10,10 +10,13 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
+import org.nsider.chatgames.placeholders.LeaderboardSnapshot;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -113,5 +116,60 @@ class ChatGamesPlayerManagerTest {
         ChatGamesPlayerManager.shutdown();
 
         assertEquals(9, repository.load(uuid).getPoints());
+    }
+
+    @Test
+    void loadOfflineReadsTheDatabaseOnTheDataThread() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ChatGamesPlayer saved = repository.load(uuid);
+        saved.addPoints(7);
+        repository.save(saved.snapshot());
+        AtomicReference<ChatGamesPlayer> result = new AtomicReference<>();
+        AtomicReference<String> thread = new AtomicReference<>();
+        CountDownLatch done = new CountDownLatch(1);
+
+        ChatGamesPlayerManager.loadOffline(uuid, data -> {
+            result.set(data);
+            thread.set(Thread.currentThread().getName());
+            done.countDown();
+        });
+
+        assertTrue(done.await(10, TimeUnit.SECONDS));
+        assertEquals(7, result.get().getPoints());
+        assertEquals("ChatGames-PlayerData", thread.get(), "never the caller's thread");
+        assertFalse(ChatGamesPlayerManager.isLoaded(uuid), "reading an offline player doesn't cache them");
+    }
+
+    @Test
+    void loadOfflineUsesTheCachedDataOfAnOnlinePlayer() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ChatGamesPlayerManager.load(uuid);
+        drain();
+        ChatGamesPlayerManager.get(uuid).addPoints(2);
+        assertTrue(ChatGamesPlayerManager.isLoaded(uuid));
+        AtomicReference<ChatGamesPlayer> result = new AtomicReference<>();
+
+        ChatGamesPlayerManager.loadOffline(uuid, result::set);
+
+        assertEquals(2, result.get().getPoints(), "the unsaved points of the cached copy");
+    }
+
+    @Test
+    void readLeaderboardSeesPointsSavedJustBefore() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ChatGamesPlayerManager.load(uuid);
+        drain();
+        ChatGamesPlayerManager.get(uuid).addPoints(5);
+        AtomicReference<LeaderboardSnapshot> result = new AtomicReference<>();
+        CountDownLatch done = new CountDownLatch(1);
+
+        ChatGamesPlayerManager.readLeaderboard(id -> "name", snapshot -> {
+            result.set(snapshot);
+            done.countDown();
+        });
+
+        assertTrue(done.await(10, TimeUnit.SECONDS));
+        assertEquals(5.0, result.get().points(1).getValue());
+        assertEquals("name", result.get().points(1).getName());
     }
 }

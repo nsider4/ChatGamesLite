@@ -4,7 +4,7 @@ import org.nsider.chatgames.utils.annotations.Nonnull;
 
 /**
  * Every permission the plugin checks. plugin.yml declares the same list;
- * {@code PermissionKeyTest} fails the build if the two drift apart.
+ * {@code PluginYmlTest.everyPermissionKeyIsDeclared} fails the build if the two drift apart.
  */
 public enum PermissionKey {
     START_TYPE("chatgames.start.<type>", "Allows starting one game by command, e.g. chatgames.start.unscramble.", "op"),

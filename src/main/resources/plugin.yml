@@ -2,11 +2,82 @@ name: ChatGames
 main: org.nsider.chatgames.ChatGames
 version: ${project.version}
 api-version: '1.13'
+# All scheduling goes through ChatGamesScheduler, which uses Folia's region schedulers there
 folia-supported: true
-author: nsider
+author: Nsider
 description: Chat minigames for your server
 softdepend: [PlaceholderAPI]
 commands:
   chatgames:
     description: ChatGames main command
     aliases: [chatgame]
+    usage: /<command>
+permissions:
+  chatgames.start.*:
+    description: 'Allows starting any game, and starting games from disabled worlds.'
+    default: op
+    children:
+      chatgames.start.unscramble: true
+      chatgames.start.unreverse: true
+      chatgames.start.reaction: true
+      chatgames.start.fillout: true
+      chatgames.start.random: true
+      chatgames.start.math: true
+      chatgames.start.variable: true
+      chatgames.start.trivia: true
+      chatgames.start.clickable: true
+      chatgames.start.hoverable: true
+  chatgames.stop:
+    description: 'Allows stopping the running game with no winner.'
+    default: op
+  chatgames.top:
+    description: 'Allows viewing the top players by points.'
+    default: true
+  chatgames.points:
+    description: 'Allows checking your own points.'
+    default: true
+  chatgames.points.others:
+    description: 'Allows checking another player''s points.'
+    default: op
+  chatgames.play:
+    description: 'Allows playing chat games. Only checked when use-permission-toplay is true.'
+    default: true
+  chatgames.toggle:
+    description: 'Allows toggling chat games on or off for yourself.'
+    default: true
+  chatgames.help:
+    description: 'Allows viewing the command list.'
+    default: true
+  chatgames.reload:
+    description: 'Allows reloading the configuration files.'
+    default: op
+  chatgames.start.unscramble:
+    description: 'Allows starting unscramble by command.'
+    default: op
+  chatgames.start.unreverse:
+    description: 'Allows starting unreverse by command.'
+    default: op
+  chatgames.start.reaction:
+    description: 'Allows starting reaction by command.'
+    default: op
+  chatgames.start.fillout:
+    description: 'Allows starting fillout by command.'
+    default: op
+  chatgames.start.random:
+    description: 'Allows starting random by command.'
+    default: op
+  chatgames.start.math:
+    description: 'Allows starting math by command.'
+    default: op
+  chatgames.start.variable:
+    description: 'Allows starting variable by command.'
+    default: op
+  chatgames.start.trivia:
+    description: 'Allows starting trivia by command.'
+    default: op
+  chatgames.start.clickable:
+    description: 'Allows starting clickable by command.'
+    default: op
+  chatgames.start.hoverable:
+    description: 'Allows starting hoverable by command.'
+    default: op

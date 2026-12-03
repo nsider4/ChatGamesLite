@@ -3,6 +3,7 @@ package org.nsider.chatgames.model.player;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
+import org.nsider.chatgames.placeholders.LeaderboardSnapshot;
 import org.nsider.chatgames.utils.annotations.Nonnull;
 import org.nsider.chatgames.utils.annotations.Nullable;
 
@@ -16,6 +17,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -55,6 +57,13 @@ public final class ChatGamesPlayerManager {
     @Nullable
     public static ChatGamesPlayer get(UUID uuid) {
         return cache.get(uuid);
+    }
+
+    /**
+     * @return true if the player's data is in memory (they are online and it has loaded)
+     */
+    public static boolean isLoaded(UUID uuid) {
+        return cache.containsKey(uuid);
     }
 
     /**
@@ -201,6 +210,46 @@ public final class ChatGamesPlayerManager {
             } catch (SQLException e) {
                 logger.log(Level.SEVERE, "Could not update ChatGames data for " + uuid, e);
             }
+        });
+    }
+
+    /**
+     * Reads a player who may be offline, from the cache if they are online.
+     * The callback runs on the player-data thread (or the caller's, for a cached player), with null if loading failed.
+     */
+    public static void loadOffline(@Nonnull UUID uuid, @Nonnull Consumer<ChatGamesPlayer> callback) {
+        ChatGamesPlayer cached = cache.get(uuid);
+        if (cached != null) {
+            callback.accept(cached);
+            return;
+        }
+        execute(() -> {
+            ChatGamesPlayer data = null;
+            try {
+                data = repository.load(uuid);
+            } catch (SQLException e) {
+                logger.log(Level.SEVERE, "Could not load ChatGames data for " + uuid, e);
+            }
+            callback.accept(data);
+        });
+    }
+
+    /**
+     * Reads the points leaderboard after the saves of everyone online, so it includes their latest points.
+     * Runs on the player-data thread; the callback runs there too, with null if the database could not be read.
+     *
+     * @param names looks up a player's name; called only for the top of the board
+     */
+    public static void readLeaderboard(@Nonnull Function<UUID, String> names, @Nonnull Consumer<LeaderboardSnapshot> callback) {
+        saveAll();
+        execute(() -> {
+            LeaderboardSnapshot snapshot = null;
+            try {
+                snapshot = repository.readLeaderboards(names);
+            } catch (SQLException e) {
+                logger.log(Level.SEVERE, "Could not read the ChatGames leaderboard", e);
+            }
+            callback.accept(snapshot);
         });
     }
 }

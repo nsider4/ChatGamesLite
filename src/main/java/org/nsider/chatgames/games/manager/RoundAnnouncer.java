@@ -123,7 +123,7 @@ public final class RoundAnnouncer {
     }
 
     /** "unscramble" becomes "Unscramble". */
-    static String gameName(GameType type) {
+    public static String gameName(GameType type) {
         String key = type.getConfigKey();
         return key.isEmpty() ? key : key.substring(0, 1).toUpperCase(Locale.ROOT) + key.substring(1);
     }
