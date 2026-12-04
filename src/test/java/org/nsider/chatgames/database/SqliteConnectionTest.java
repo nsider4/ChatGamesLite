@@ -13,7 +13,9 @@ import java.sql.Statement;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SqliteConnectionTest {
@@ -57,5 +59,15 @@ class SqliteConnectionTest {
             assertEquals(1, selectOne(database.get()));
             assertNotSame(before, database.raw());
         }
+    }
+
+    @Test
+    void neverReopensOnceClosed() throws SQLException {
+        // After onDisable closes it, a task still running must not open the file again
+        SqliteConnection database = new SqliteConnection(new File(folder.toFile(), "a.db"));
+        database.close();
+
+        assertThrows(SQLException.class, database::get);
+        assertNull(database.raw());
     }
 }

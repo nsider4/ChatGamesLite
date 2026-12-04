@@ -98,7 +98,7 @@ public class ChatGames extends JavaPlugin {
         // Before anyone's data loads, so a cached copy can't overwrite the moved points. If it fails, no
         // games: points won now would be overwritten when the rest are moved on a later start
         if (!ChatGamesPlayerManager.applyMigratedPoints(new File(getDataFolder(), LiteLegacyMigration.MIGRATED_POINTS))) {
-            getLogger().severe("Disabling ChatGames: the 1.2.1 points could not be moved into the database. Fix the error above and restart.");
+            getLogger().severe("Disabling ChatGames: the 1.2.1 points could not be moved into the database (see above). Nothing was changed; the next start tries again.");
             getServer().getPluginManager().disablePlugin(this);
             return;
         }

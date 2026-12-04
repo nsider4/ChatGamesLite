@@ -20,6 +20,9 @@ import java.sql.Statement;
  * thread, so a pool would only add {@code SQLITE_BUSY} errors. Callers close what {@link #get} returns,
  * as they would a pooled connection; that close does nothing here, and {@link #close()} closes for real.</p>
  *
+ * <p>Once {@link #close()} has run it stays closed, so nothing still running after the plugin is
+ * disabled can reopen the file.</p>
+ *
  * <p>Servers from 1.8 to 1.12 ship a SQLite driver without {@code Connection.isValid}, so the
  * connection is checked with {@code SELECT 1} and reopened if that fails.</p>
  */
@@ -28,6 +31,7 @@ public final class SqliteConnection implements PlayerRepository.ConnectionSource
     private final String url;
     private Connection connection;
     private Connection shared;
+    private boolean closed;
 
     public SqliteConnection(@Nonnull File file) throws SQLException {
         File folder = file.getAbsoluteFile().getParentFile();
@@ -43,9 +47,14 @@ public final class SqliteConnection implements PlayerRepository.ConnectionSource
         open();
     }
 
-    /** @return the connection, reopened first if the last one stopped working */
+    /**
+     * @return the connection, reopened first if the last one stopped working
+     * @throws SQLException once {@link #close()} has run: a task still running after the plugin is
+     *                      disabled must not open the file again
+     */
     @Override
     public synchronized Connection get() throws SQLException {
+        if (closed) throw new SQLException("The ChatGames database is closed");
         if (!works()) {
             closeQuietly();
             open();
@@ -60,6 +69,7 @@ public final class SqliteConnection implements PlayerRepository.ConnectionSource
 
     @Override
     public synchronized void close() {
+        closed = true;
         closeQuietly();
     }
 

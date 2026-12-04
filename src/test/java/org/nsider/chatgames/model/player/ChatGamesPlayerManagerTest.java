@@ -5,9 +5,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
@@ -15,6 +21,7 @@ import org.nsider.chatgames.placeholders.LeaderboardSnapshot;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -33,7 +40,9 @@ class ChatGamesPlayerManagerTest {
         String url = "jdbc:sqlite:" + folder.resolve("manager.db");
         repository = new PlayerRepository(() -> DriverManager.getConnection(url), "chatgames");
         repository.createTables();
-        ChatGamesPlayerManager.initialize(Logger.getLogger("test"), repository);
+        Logger quiet = Logger.getLogger("ChatGamesPlayerManagerTest");
+        quiet.setUseParentHandlers(false); // keeps the build output clean
+        ChatGamesPlayerManager.initialize(quiet, repository);
     }
 
     @AfterEach
@@ -171,5 +180,33 @@ class ChatGamesPlayerManagerTest {
         assertTrue(done.await(10, TimeUnit.SECONDS));
         assertEquals(5.0, result.get().points(1).getValue());
         assertEquals("name", result.get().points(1).getName());
+    }
+
+    @Test
+    void aMoveThatRunsOutOfTimeIsStoppedAndUndoneBeforeShutdownEnds() throws Exception {
+        File staged = folder.resolve("migrated-points.yml").toFile();
+        byte[] text = (UUID.randomUUID() + ":\n  points: 5\n" + UUID.randomUUID() + ":\n  points: 7\n").getBytes(StandardCharsets.UTF_8);
+        Files.write(staged.toPath(), text);
+        CountDownLatch release = new CountDownLatch(1);
+        ChatGamesPlayerManager.runAfterSaves(() -> {
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+
+        assertFalse(ChatGamesPlayerManager.applyMigratedPoints(staged, 100, TimeUnit.MILLISECONDS));
+        release.countDown();
+        // What onDisable does next: once it returns, nothing may touch the database any more
+        ChatGamesPlayerManager.shutdown();
+
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + folder.resolve("manager.db"));
+             Statement statement = connection.createStatement();
+             ResultSet rs = statement.executeQuery("SELECT COUNT(*) FROM chatgames")) {
+            assertTrue(rs.next());
+            assertEquals(0, rs.getInt(1), "nothing was written");
+        }
+        assertArrayEquals(text, Files.readAllBytes(staged.toPath()), "kept for the next start");
     }
 }

@@ -10,6 +10,7 @@ import org.nsider.chatgames.utils.annotations.Nullable;
 import java.io.File;
 import java.io.IOException;
 import java.sql.SQLException;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -21,6 +22,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -190,39 +192,53 @@ public final class ChatGamesPlayerManager {
         }
     }
 
+    /** How long startup waits for the 1.2.1 points; ten thousand players take about a second. */
+    private static final long MIGRATED_POINTS_WAIT_MINUTES = 10;
+
     /**
-     * Writes the players the 1.2.1 upgrade staged in migrated-points.yml, on the player-data thread,
-     * and waits for it: it runs once at startup, before any player loads, so no cached copy can
-     * overwrite them.
+     * Writes the players the 1.2.1 upgrade staged in migrated-points.yml, on the
+     * player-data thread, and waits for it: it runs once at startup, before any player loads, so no
+     * cached copy can overwrite them.
      *
-     * @return false if a row couldn't be written; the players not yet written stay in the file, and
-     *         the caller must not start the games (points won meanwhile would be overwritten later)
+     * @return false if they couldn't be written; nothing was changed and the file is kept, and the
+     *         caller must not start the games (points won meanwhile would be overwritten on the next try)
      */
     public static boolean applyMigratedPoints(@Nonnull File file) {
+        return applyMigratedPoints(file, MIGRATED_POINTS_WAIT_MINUTES, TimeUnit.MINUTES);
+    }
+
+    static boolean applyMigratedPoints(@Nonnull File file, long wait, @Nonnull TimeUnit unit) {
         CompletableFuture<Boolean> done = new CompletableFuture<>();
+        // Set when the wait runs out: the write then rolls back instead of running on after the plugin is off
+        AtomicBoolean stop = new AtomicBoolean();
         execute(() -> {
             if (!file.isFile()) {
                 done.complete(true);
                 return;
             }
             try {
-                int written = MigratedPoints.apply(file, repository);
+                int written = MigratedPoints.apply(file, repository, stop::get);
                 logger.info("Moved the ChatGames 1.2.1 points of " + written + " players into the database.");
                 done.complete(true);
             } catch (IOException | SQLException | RuntimeException e) {
-                logger.log(Level.SEVERE, "Could not move the 1.2.1 points in " + file.getPath() + " into the database."
-                        + " The players not yet moved stay in that file; the original pointsdata.yml is in "
-                        + new File(file.getParentFile(), "backups").getPath() + ".", e);
+                if (!stop.get()) {
+                    logger.log(Level.SEVERE, "Could not move the ChatGames 1.2.1 points in " + file.getPath() + " into the database."
+                            + " Nothing was changed and the file is kept, so the next start tries again.", e);
+                }
                 done.complete(false);
             }
         });
         try {
-            return done.get(2, TimeUnit.MINUTES);
+            return done.get(wait, unit);
         } catch (InterruptedException e) {
+            stop.set(true);
             Thread.currentThread().interrupt();
             return false;
         } catch (ExecutionException | TimeoutException e) {
-            logger.log(Level.SEVERE, "Timed out moving the 1.2.1 points in " + file.getPath() + " into the database.", e);
+            stop.set(true);
+            logger.severe("Moving the ChatGames 1.2.1 points in " + file.getPath() + " into the database took longer than "
+                    + wait + " " + unit.toString().toLowerCase(Locale.ROOT) + ", so it was stopped and undone: nothing was"
+                    + " changed and the file is kept. Restart the server to try again.");
             return false;
         }
     }
