@@ -37,9 +37,17 @@ Drop the new jar in and restart. Nothing to change in your config files. On the 
     player with that name joins (capitals don't matter). Each entry is applied once, then removed.
   - The toggle setting of a player who has never joined this server since isn't kept; they start
     with games on.
+- **If you used `use-permission-toplay: true`**, `chatgames.play` is now given to every player by
+  default (1.2.1 left it to operators), so everyone can play. To keep games for the players you
+  chose, take it from the default group (with LuckPerms:
+  `lp group default permission set chatgames.play false`) and give it to the groups that should
+  play. The console reminds you on the first start.
 - The console shows a summary: values carried over, players moved, players waiting, backup path.
   If a file couldn't be read, the console says which one, and the rest is still upgraded. The
   original is always in the backup.
 
-If something goes wrong, stop the server, restore the files from `backups/1.2.1-<date>/` and
-install the 1.2.1 jar again.
+If something goes wrong, you can go back to 1.2.1: stop the server, delete everything in
+`plugins/ChatGames` except the `backups` folder, copy the files from `backups/1.2.1-<date>/` back
+into `plugins/ChatGames`, and put the 1.2.1 jar back in place of the 2.0.0 one. Points won since
+the upgrade are lost. Don't leave any 2.0.0 file behind: a leftover `games.yml` tells the next
+2.0.0 start that the folder is already upgraded.

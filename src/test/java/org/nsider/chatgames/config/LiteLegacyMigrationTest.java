@@ -13,6 +13,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -21,6 +22,10 @@ import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -312,6 +317,42 @@ class LiteLegacyMigrationTest {
         assertEquals(1, result.playersMoved);
         assertEquals(0, result.playersPending);
         assertEquals(4, yaml(LiteLegacyMigration.MIGRATED_POINTS).getInt(bedrock + ".points"));
+    }
+
+    @Test
+    void warnsThatThePlayPermissionNowGoesToEveryone() throws IOException {
+        setConfig("use-permission-toplay: false", "use-permission-toplay: true");
+        List<LogRecord> records = new ArrayList<>();
+
+        migrate().log(captured(records));
+
+        assertTrue(yaml("config.yml").getBoolean("use-permission-toplay"), "still carried");
+        LogRecord warning = records.stream().filter(r -> r.getMessage().contains("chatgames.play")).findFirst().orElse(null);
+        assertNotNull(warning, records.toString());
+        assertEquals(Level.WARNING, warning.getLevel());
+        assertTrue(warning.getMessage().contains("lp group default permission set chatgames.play false"), warning.getMessage());
+    }
+
+    @Test
+    void noPermissionWarningWhenPlayingNeededNone() throws IOException {
+        List<LogRecord> records = new ArrayList<>();
+
+        migrate().log(captured(records));
+
+        assertTrue(records.stream().noneMatch(r -> r.getMessage().contains("chatgames.play")), records.toString());
+        assertTrue(records.stream().anyMatch(r -> r.getLevel() == Level.INFO && r.getMessage().startsWith("Upgraded from 1.2.1.")));
+    }
+
+    private static Logger captured(List<LogRecord> records) {
+        Logger logger = Logger.getLogger("LiteLegacyMigrationTest.log");
+        logger.setUseParentHandlers(false); // keeps the build output clean
+        for (Handler handler : logger.getHandlers()) logger.removeHandler(handler);
+        logger.addHandler(new Handler() {
+            @Override public void publish(LogRecord record) { records.add(record); }
+            @Override public void flush() {}
+            @Override public void close() {}
+        });
+        return logger;
     }
 
     @Test

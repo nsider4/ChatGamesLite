@@ -157,14 +157,7 @@ public class ChatGames extends JavaPlugin {
         Map<UUID, String> names = new HashMap<>();
         for (OfflinePlayer player : getServer().getOfflinePlayers()) names.put(player.getUniqueId(), player.getName());
         try {
-            LiteLegacyMigration.Result result = LiteLegacyMigration.run(folder, this::getResource, LiteLegacyMigration.knownPlayers(names));
-            for (String problem : result.problems) getLogger().warning("1.2.1 upgrade: " + problem);
-            StringBuilder carried = new StringBuilder();
-            for (Map.Entry<String, Integer> file : result.carried.entrySet()) {
-                carried.append(carried.length() == 0 ? "" : ", ").append(file.getKey()).append(' ').append(file.getValue());
-            }
-            getLogger().info("Upgraded from 1.2.1. Changed values carried: " + carried + ". Players moved: " + result.playersMoved
-                    + ", pending until they join: " + result.playersPending + ". Old files: " + result.backup.getPath());
+            LiteLegacyMigration.run(folder, this::getResource, LiteLegacyMigration.knownPlayers(names)).log(getLogger());
             return true;
         } catch (IOException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "Could not finish upgrading the 1.2.1 files; ChatGames stays off. Nothing was lost:"
