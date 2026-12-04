@@ -8,7 +8,7 @@ Nothing to change in your config files: your 1.2.1 folder is upgraded on first s
 
 Drop the new jar in and restart. On the first start:
 - **Your configs are upgraded.** The old files are copied to `plugins/ChatGames/backups/1.2.1-<date>/` first. Every value you changed is carried over to where it lives now: game settings move to `games.yml`, trivia moves to `words.yml`, the start sound becomes `GameSounds.game-start`. Everything you didn't change gets the 2.0.0 default. An edited `rewards.yml` is kept.
-- **Your points are upgraded.** Points were saved by player name; now they are saved by player, in `chatgames-data.db`. Players the server knows are moved now, with their toggle setting. Names it doesn't know yet wait in `pending-points.yml` and are applied the first time that name joins. The toggle setting of a player who hasn't joined since isn't kept.
+- **Your points are upgraded.** Points were saved by player name; now they are saved by player, in `chatgames-data.db`. Players the server knows are moved now, with their toggle setting. Names it doesn't know yet wait in `pending-points.yml` and are applied the first time that name joins. Bedrock players joining through Geyser/Floodgate are matched too, with or without their name prefix. The toggle setting of a player who hasn't joined since isn't kept.
 - **If you used `use-permission-toplay: true`:** `chatgames.play` is now given to every player by default (1.2.1 left it to operators), so everyone can play. To keep games for the players you chose, take it from the default group (with LuckPerms: `lp group default permission set chatgames.play false`) and give it to the groups that should play. The console reminds you on the first start.
 
 ## New
