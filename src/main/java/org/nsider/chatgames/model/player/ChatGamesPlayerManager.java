@@ -255,17 +255,20 @@ public final class ChatGamesPlayerManager {
             if (waiting == null || waiting.isEmpty()) return;
             Integer points = waiting.applyOnJoin(name, uuid);
             if (points == null) return;
-            try {
-                // Their join load ran just before this; if they already left, add to the stored row
-                ChatGamesPlayer data = cache.get(uuid);
-                if (data == null) data = repository.load(uuid);
-                data.addPoints(points);
-                repository.save(data.snapshot());
-                logger.info("Gave " + name + " their " + points + " points from ChatGames 1.2.1.");
-            } catch (SQLException e) {
-                logger.log(Level.SEVERE, "Could not give " + name + " (" + uuid + ") their " + points
-                        + " points from ChatGames 1.2.1; they are no longer pending, so add them by hand.", e);
-            }
+            // Queued again rather than run here: if they already left, the save from their quit is
+            // queued behind this task and would overwrite points added to the stored row now
+            execute(() -> {
+                try {
+                    ChatGamesPlayer data = cache.get(uuid);
+                    if (data == null) data = repository.load(uuid);
+                    data.addPoints(points);
+                    repository.save(data.snapshot());
+                    logger.info("Gave " + name + " their " + points + " points from ChatGames 1.2.1.");
+                } catch (SQLException e) {
+                    logger.log(Level.SEVERE, "Could not give " + name + " (" + uuid + ") their " + points
+                            + " points from ChatGames 1.2.1; they are no longer pending, so add them by hand.", e);
+                }
+            });
         });
     }
 

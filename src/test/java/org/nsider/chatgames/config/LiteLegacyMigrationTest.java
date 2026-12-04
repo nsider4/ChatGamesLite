@@ -277,6 +277,44 @@ class LiteLegacyMigrationTest {
     }
 
     @Test
+    void bedrockPlayersMatchWithoutTheirFloodgatePrefix() {
+        UUID bedrock = UUID.randomUUID();
+        UUID star = UUID.randomUUID();
+        UUID javaNotch = UUID.randomUUID();
+        UUID bedrockNotch = UUID.randomUUID();
+        Map<UUID, String> offline = new HashMap<>();
+        offline.put(bedrock, ".BedrockSteve");
+        offline.put(star, "*Alex");
+        offline.put(javaNotch, "Notch");
+        offline.put(bedrockNotch, ".Notch");
+        offline.put(UUID.randomUUID(), ".Twin");
+        offline.put(UUID.randomUUID(), "*Twin");
+        offline.put(UUID.randomUUID(), "..Double");
+        Function<String, UUID> known = LiteLegacyMigration.knownPlayers(offline);
+
+        // 1.2.1 saved ".BedrockSteve" as "BedrockSteve": Bukkit drops the empty path segment
+        assertEquals(bedrock, known.apply("BedrockSteve"));
+        assertEquals(bedrock, known.apply("bedrocksteve"));
+        assertEquals(star, known.apply("Alex"));
+        assertEquals(star, known.apply("*Alex"));
+        assertEquals(javaNotch, known.apply("Notch"), "the exact name wins over a prefixed one");
+        assertNull(known.apply("Twin"), "two prefixed players: parked");
+        assertNull(known.apply("Double"), "one prefix character at most");
+    }
+
+    @Test
+    void movesTheBedrockPlayerWhosePrefixWasDropped() throws IOException {
+        UUID bedrock = UUID.randomUUID();
+        Files.write(new File(folder, "pointsdata.yml").toPath(),
+                "Points:\n  BedrockSteve:\n    amount: 4\n".getBytes(StandardCharsets.UTF_8));
+        LiteLegacyMigration.Result result = migrate(LiteLegacyMigration.knownPlayers(Collections.singletonMap(bedrock, ".BedrockSteve")));
+
+        assertEquals(1, result.playersMoved);
+        assertEquals(0, result.playersPending);
+        assertEquals(4, yaml(LiteLegacyMigration.MIGRATED_POINTS).getInt(bedrock + ".points"));
+    }
+
+    @Test
     void runningTwiceChangesNothing() throws IOException {
         migrate();
         assertFalse(LiteLegacyMigration.isNeeded(folder));

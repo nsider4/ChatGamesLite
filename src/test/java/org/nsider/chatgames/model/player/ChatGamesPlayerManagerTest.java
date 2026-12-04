@@ -33,6 +33,8 @@ class ChatGamesPlayerManagerTest {
     @TempDir
     Path folder;
 
+    private static final Logger QUIET = Logger.getLogger("ChatGamesPlayerManagerTest");
+
     private PlayerRepository repository;
 
     @BeforeEach
@@ -40,9 +42,8 @@ class ChatGamesPlayerManagerTest {
         String url = "jdbc:sqlite:" + folder.resolve("manager.db");
         repository = new PlayerRepository(() -> DriverManager.getConnection(url), "chatgames");
         repository.createTables();
-        Logger quiet = Logger.getLogger("ChatGamesPlayerManagerTest");
-        quiet.setUseParentHandlers(false); // keeps the build output clean
-        ChatGamesPlayerManager.initialize(quiet, repository);
+        QUIET.setUseParentHandlers(false); // keeps the build output clean
+        ChatGamesPlayerManager.initialize(QUIET, repository);
     }
 
     @AfterEach
@@ -209,4 +210,52 @@ class ChatGamesPlayerManagerTest {
         }
         assertArrayEquals(text, Files.readAllBytes(staged.toPath()), "kept for the next start");
     }
+
+    @Test
+    void pendingPointsGoToThePlayerWhoJoinsWithThatName() throws Exception {
+        UUID ghost = UUID.randomUUID();
+        File file = folder.resolve("pending-points.yml").toFile();
+        Files.write(file.toPath(), "Ghost: 3\n".getBytes(StandardCharsets.UTF_8));
+        PendingPoints pending = PendingPoints.load(file, QUIET);
+
+        ChatGamesPlayerManager.load(ghost);
+        ChatGamesPlayerManager.givePendingPoints(() -> pending, "ghost", ghost);
+        drain();
+        drain(); // the points are handed out in a task of their own
+
+        assertEquals(3, ChatGamesPlayerManager.get(ghost).getPoints());
+        assertEquals(3, repository.load(ghost).getPoints(), "saved straight away");
+        assertFalse(file.exists(), "given once");
+    }
+
+    @Test
+    void pendingPointsSurviveAQuitRightAfterTheJoin() throws Exception {
+        UUID ghost = UUID.randomUUID();
+        File file = folder.resolve("pending-points.yml").toFile();
+        Files.write(file.toPath(), "Ghost: 3\n".getBytes(StandardCharsets.UTF_8));
+        PendingPoints pending = PendingPoints.load(file, QUIET);
+        ChatGamesPlayerManager.load(ghost);
+        drain();
+        ChatGamesPlayerManager.get(ghost).addPoints(2);
+
+        // They leave after their load but before the pending points are handed out
+        CountDownLatch release = new CountDownLatch(1);
+        ChatGamesPlayerManager.runAfterSaves(() -> {
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        ChatGamesPlayerManager.givePendingPoints(() -> {
+            ChatGamesPlayerManager.unload(ghost);
+            return pending;
+        }, "Ghost", ghost);
+        release.countDown();
+        drain();
+        drain(); // the points are handed out in a task of their own
+
+        assertEquals(5, repository.load(ghost).getPoints(), "the quit's save doesn't overwrite them");
+    }
 }
+
