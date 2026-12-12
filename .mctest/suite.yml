@@ -5,4 +5,4 @@ plugin:
 versions: [1.8.8, 1.12.2, 1.16.5, 1.20.6, 1.21.11, 26.1.2, folia-26.1.2, 26.3, folia-26.3]
 tests:
   - file: .mctest/tests/commands.groovy
-  - file: .mctest/tests/play.groovy
+  - file: .mctest/tests/games.groovy
