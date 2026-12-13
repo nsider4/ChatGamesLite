@@ -84,7 +84,10 @@ exports.start = async (bot, args) => {
     if ((text.match(/`/g) || []).length % 2 === 1) { state.open = text; return }
     text = text.replace(/\s*\n\s*/g, ' ')
     // the round's result repeats its words ("was the fastest to write out `X`"): nothing to answer there
-    if (/fastest|correctly|first to answer|correct answer was|have passed/i.test(text)) return
+    if (/fastest|correctly|first to answer|correct answer was|have passed/i.test(text)) {
+      if (state.guessing) { clearInterval(state.guessing); state.guessing = null }
+      return
+    }
     const quoted = (text.match(/`([^`]*)`/) || [])[1]
     if (/to write the word on the hover text/i.test(text)) { state.expect = 'hover'; return }
     if (state.expect === 'hover') {
@@ -117,8 +120,20 @@ exports.start = async (bot, args) => {
       answer(quoted.split('').reverse().join(''))
     } else if (/to fill in/i.test(text)) {
       const pattern = new RegExp('^' + quoted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/_/g, '.') + '$')
-      const word = (state.words.fillout || []).find(w => pattern.test(w))
-      if (word) answer(word)
+      // the blanks can fit more than one word ("C_pp_r"): try each in turn until the round ends
+      const words = (state.words.fillout || []).filter(w => pattern.test(w))
+      if (words.length) answer(words[0])
+      if (words.length > 1) {
+        let next = 1
+        setTimeout(() => {
+          if (states.get(bot) !== state) return
+          state.guessing = setInterval(() => {
+            if (states.get(bot) !== state || next >= words.length) { clearInterval(state.guessing); state.guessing = null; return }
+            state.answered.push(words[next])
+            bot.chat(words[next++])
+          }, 700)
+        }, ANSWER_DELAY_MS + 700)
+      }
     } else if (/write out/i.test(text)) {
       answer(quoted)
     } else if (/to solve/i.test(text)) {
@@ -142,6 +157,7 @@ exports.stop = async bot => {
   const state = states.get(bot)
   if (!state) return { answered: [] }
   bot.removeListener('message', state.listener)
+  if (state.guessing) clearInterval(state.guessing)
   states.delete(bot)
   return { answered: state.answered }
 }
