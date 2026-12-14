@@ -1,0 +1,7 @@
+# Pictures and clips from a real client, on one version (GitHub runs only). mctest dashboard edits this.
+version: 1.21.11
+tests:
+  "games.groovy::a player wins fillout": picture
+  "games.groovy::a player wins unscramble": video
+  "games.groovy::points and top show the win": picture
+  "games.groovy::stop ends the running game with no winner": video
