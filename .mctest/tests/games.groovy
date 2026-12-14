@@ -45,10 +45,21 @@ test(exclusive: true, "stop ends the running game with no winner") {
     assert kit.command("chatgames stop").text.contains("No chat game is running")
 }
 
+// /chatgames toggle right after a join can find the player's data still loading; it says so and changes nothing
+def toggle(bot, String to) {
+    for (int i = 0; i < 10; i++) {
+        int before = bot.received("chat").size()
+        bot.command("chatgames toggle")
+        kit.waitUntil(40) { bot.received("chat").drop(before).any { it.text =~ /toggled|still loading/ } }
+        if (bot.received("chat").drop(before).any { it.text =~ "toggled " + to }) return
+        kit.waitTicks(10)
+    }
+    assert false, "toggle never said toggled " + to + "; got: " + bot.received("chat")*.text
+}
+
 test(exclusive: true, "toggle hides the games from that player") {
     def bot = kit.bot("Quiet").join()
-    bot.command("chatgames toggle")
-    bot.awaitReceived("chat", "toggled OFF", 100)
+    toggle(bot, "OFF")
     try {
         kit.command("chatgames reaction")
         kit.waitTicks(40)
@@ -56,9 +67,8 @@ test(exclusive: true, "toggle hides the games from that player") {
         assert seen.isEmpty(), "a player who toggled games off still saw: " + seen
     } finally {
         kit.command("chatgames stop")
-        bot.command("chatgames toggle")
+        toggle(bot, "ON")
     }
-    bot.awaitReceived("chat", "toggled ON", 100)
 }
 
 test(exclusive: true, "points and top show the win") {
