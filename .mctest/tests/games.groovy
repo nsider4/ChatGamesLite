@@ -35,14 +35,18 @@ void win(bot, String name, String type) {
 }
 
 test(exclusive: true, "stop ends the running game with no winner") {
+    // the bot stops it, so the replies are in its chat (and in the camera's clip)
     def bot = kit.bot("Watcher").join()
+    kit.op(bot.player())
     kit.command("chatgames reaction")
     bot.awaitReceived("chat", "write out", 200)
-    assert kit.command("chatgames stop").text.contains("stopped with no winner")
+    bot.command("chatgames stop")
+    bot.awaitReceived("chat", "stopped with no winner", 100)
     kit.waitTicks(40)
     def ends = bot.received("chat").findAll { it.text =~ /fastest|correctly|have passed/ }
     assert ends.isEmpty(), "the stopped game still ended with: " + ends
-    assert kit.command("chatgames stop").text.contains("No chat game is running")
+    bot.command("chatgames stop")
+    bot.awaitReceived("chat", "No chat game is running", 100)
 }
 
 // /chatgames toggle right after a join can find the player's data still loading; it says so and changes nothing
